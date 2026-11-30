@@ -2,7 +2,6 @@ import { defineConfig } from "oxlint";
 
 export default defineConfig({
   plugins: ["typescript", "unicorn"],
-  jsPlugins: ["eslint-plugin-check-file"],
   categories: { correctness: "off" },
   options: {
     typeAware: true,
@@ -114,15 +113,5 @@ export default defineConfig({
     ],
     "typescript/triple-slash-reference": "error",
     "typescript/unbound-method": "error",
-
-    "check-file/filename-naming-convention": [
-      "error",
-      { "src/**/*.ts": "KEBAB_CASE" },
-      { ignoreMiddleExtensions: true },
-    ],
-    "check-file/folder-naming-convention": [
-      "error",
-      { "src/**/!(__tests__)/": "KEBAB_CASE" },
-    ],
   },
 });

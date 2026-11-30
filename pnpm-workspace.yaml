@@ -18,13 +18,6 @@ overrides:
   uuid@<11.1.1: ^11.1.1
   vite@<8.0.5: ^8.0.5
 
-packageExtensions:
-  # Oxlint loads the plugin as a JS plugin; it only imports ESLint types at runtime
-  eslint-plugin-check-file:
-    peerDependenciesMeta:
-      eslint:
-        optional: true
-
 allowBuilds:
   esbuild: false
   node@runtime:26.13.1: true

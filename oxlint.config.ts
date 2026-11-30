@@ -1,8 +1,6 @@
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
-  plugins: ["typescript", "unicorn"],
-  categories: { correctness: "off" },
   options: {
     typeAware: true,
     reportUnusedDisableDirectives: "error",

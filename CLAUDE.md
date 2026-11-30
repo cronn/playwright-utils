@@ -10,7 +10,7 @@ Single-package repository providing **utilities for writing tests with Playwrigh
 
 - Always use Turborepo to run tasks including dependencies
 - Build: `tsdown` (ESM-only, `publint` and `attw` checks run as part of the build)
-- Lint: ESLint (flat config in `eslint.config.ts`), format: `oxfmt`, unused code: `knip`
+- Lint: Oxlint with type-aware rules (config in `oxlint.config.ts`), format: `oxfmt`, unused code: `knip`
 
 ## Tests
 

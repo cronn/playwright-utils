@@ -1,4 +1,4 @@
-/* eslint-disable no-console -- the console calls run inside the browser page */
+/* oxlint-disable no-console -- the console calls run inside the browser page */
 import { expect, type Page, test } from "@playwright/test";
 
 import {

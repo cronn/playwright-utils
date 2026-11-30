@@ -17,7 +17,7 @@
   },
   "include": [
     "oxfmt.config.ts",
-    "eslint.config.ts",
+    "oxlint.config.ts",
     "playwright.config.ts",
     "vitest.config.ts",
     "tsdown.config.ts",

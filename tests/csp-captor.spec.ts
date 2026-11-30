@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 import { test } from "@playwright/test";
 
-import { captureCspViolations, type CspFixtures, cspFixtures } from "../src";
+import {
+  captureCspViolations,
+  type CspFixtures,
+  cspFixtures,
+  maskedValue,
+} from "../src";
 import { expect } from "../src/test/fixtures";
 
 const serverURL = "https://csp-captor.test";
@@ -64,12 +69,27 @@ test("captures no violations on a clean page", async ({ page }) => {
   expect(captor.violations).toEqual([]);
 });
 
+// The browser reports the source location of a blocked image depending on how far
+// its HTML parser got when the image load started, which varies between runs.
+const SOURCE_LOCATION_PROPERTIES = new Set<string>([
+  "sourceFile",
+  "lineNumber",
+  "columnNumber",
+]);
+
 test("captures multiple violations on a mixed page", async ({ page }) => {
   const captor = captureCspViolations(page);
 
   await captor.during(() => page.goto(`${serverURL}/mixed`));
 
-  await expect(captor.violations).toMatchJsonFile();
+  await expect(captor.violations).toMatchJsonFile({
+    normalizers: [
+      (value, { key }) =>
+        key !== undefined && SOURCE_LOCATION_PROPERTIES.has(key)
+          ? maskedValue(key)
+          : value,
+    ],
+  });
 });
 
 test("stops capturing violations after stop", async ({ page }) => {

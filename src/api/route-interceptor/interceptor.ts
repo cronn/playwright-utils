@@ -113,7 +113,7 @@ async function withSuspendedRoute<T = void>(
     // Let every suspended request continue before the route is uninstalled,
     // otherwise Playwright handles the pending routes itself and the handler
     // fails with "Route is already handled!".
-    await Promise.allSettled([...suspendedRoutes]);
+    await Promise.allSettled(suspendedRoutes);
     await uninstallRoute(page, filter, handler);
   }
 }

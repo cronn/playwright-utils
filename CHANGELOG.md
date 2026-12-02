@@ -1,5 +1,11 @@
 # @cronn/playwright-utils
 
+## 1.0.0
+
+### Major Changes
+
+- c3f9de3: Release version 1.0.0, the first stable release of `@cronn/playwright-utils`. From now on, breaking changes to the public API follow semantic versioning and will only ship in major releases.
+
 ## 0.11.1
 
 ### Patch Changes

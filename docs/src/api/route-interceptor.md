@@ -121,6 +121,10 @@ await expect(page.getByRole("progressbar")).toHaveCount(0);
 
 The suspended requests are continued once the action returns, and `suspend` resolves after all of them have been answered. Assertions on the loaded state therefore belong after the action, not inside it.
 
+### Waiting for intercepted requests
+
+Many requests are not sent synchronously by the action that triggers them, for example when a field is saved on blur or after a debounce. To make sure such requests are still intercepted, `during` waits after the action until the interception has handled a matching request, and rejects if none arrives within the configured [`expect` timeout](https://playwright.dev/docs/test-timeouts#expect-timeout). Suspended requests count as soon as they arrive.
+
 ## Waiting for requests
 
 The interceptors returned by `interceptRoute` can also be used to wait for requests and responses triggered by client actions, similar to [`page.waitForRequest`](https://playwright.dev/docs/api/class-page#page-wait-for-request) and [`page.waitForResponse`](https://playwright.dev/docs/api/class-page#page-wait-for-response) respectively.

@@ -1,4 +1,5 @@
 import type { Page, Route, Request, Response } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { type HttpMethod, type RouteFilter } from "./filter";
 import { type ResponseHandler } from "./response-handler";
@@ -6,6 +7,23 @@ import { type ResponseHandler } from "./response-handler";
 export type Action<T> = () => Promise<T> | T;
 
 export type FulfillOptions = Parameters<Route["fulfill"]>[0];
+
+class RequestCounter {
+  private count = 0;
+
+  public increment(): void {
+    this.count++;
+  }
+
+  public async waitForFirstRequest(): Promise<void> {
+    await expect
+      .poll(() => this.count, {
+        message:
+          "Expected the action to trigger a request matching the interceptor",
+      })
+      .toBeGreaterThan(0);
+  }
+}
 
 function isFiltered(filter: RouteFilter, request: Request) {
   if (!filter.url(new URL(request.url()))) {
@@ -38,15 +56,18 @@ async function uninstallRoute(
   }
 }
 
-async function withFulfilledRoute<T = void>(
+async function withInterceptedRoute<T>(
   page: Page,
   filter: RouteFilter,
-  options: FulfillOptions,
+  handleRoute: (route: Route) => Promise<void>,
   action: Action<T>,
 ): Promise<T> {
+  const counter = new RequestCounter();
+
   async function handler(route: Route, request: Request) {
     if (isFiltered(filter, request)) {
-      await route.fulfill(options);
+      await handleRoute(route);
+      counter.increment();
     } else {
       await route.fallback();
     }
@@ -54,28 +75,9 @@ async function withFulfilledRoute<T = void>(
 
   await page.route(filter.url, handler);
   try {
-    return await action();
-  } finally {
-    await uninstallRoute(page, filter, handler);
-  }
-}
-
-async function withAbortedRoute<T = void>(
-  page: Page,
-  filter: RouteFilter,
-  action: Action<T>,
-): Promise<T> {
-  async function handler(route: Route, request: Request) {
-    if (isFiltered(filter, request)) {
-      await route.abort();
-    } else {
-      await route.fallback();
-    }
-  }
-
-  await page.route(filter.url, handler);
-  try {
-    return await action();
+    const result = await action();
+    await counter.waitForFirstRequest();
+    return result;
   } finally {
     await uninstallRoute(page, filter, handler);
   }
@@ -86,6 +88,7 @@ async function withSuspendedRoute<T = void>(
   filter: RouteFilter,
   action: Action<T>,
 ) {
+  const counter = new RequestCounter();
   const barrier = Promise.withResolvers<void>();
   const suspendedRoutes = new Set<Promise<void>>();
 
@@ -98,6 +101,8 @@ async function withSuspendedRoute<T = void>(
     const suspendedRoute = barrier.promise.then(() => route.fallback());
 
     suspendedRoutes.add(suspendedRoute);
+    // Counted on arrival: a suspended request is only answered after the action
+    counter.increment();
     try {
       await suspendedRoute;
     } finally {
@@ -107,36 +112,15 @@ async function withSuspendedRoute<T = void>(
 
   await page.route(filter.url, handler);
   try {
-    return await action();
+    const result = await action();
+    await counter.waitForFirstRequest();
+    return result;
   } finally {
     barrier.resolve();
     // Let every suspended request continue before the route is uninstalled,
     // otherwise Playwright handles the pending routes itself and the handler
     // fails with "Route is already handled!".
     await Promise.allSettled(suspendedRoutes);
-    await uninstallRoute(page, filter, handler);
-  }
-}
-
-async function withModifiedResponse<T = void>(
-  page: Page,
-  filter: RouteFilter,
-  interceptor: ResponseHandler,
-  action: Action<T>,
-): Promise<T> {
-  async function handler(route: Route, request: Request) {
-    if (isFiltered(filter, request)) {
-      const response = await route.fetch();
-      await route.fulfill(await interceptor(response));
-    } else {
-      await route.fallback();
-    }
-  }
-
-  await page.route(filter.url, handler);
-  try {
-    return await action();
-  } finally {
     await uninstallRoute(page, filter, handler);
   }
 }
@@ -168,7 +152,12 @@ export class RouteInterceptor {
    */
   public abort(): ExecutableRouteInterceptor {
     return new ExecutableRouteInterceptor((action) =>
-      withAbortedRoute(this.page, this.filter, action),
+      withInterceptedRoute(
+        this.page,
+        this.filter,
+        (route) => route.abort(),
+        action,
+      ),
     );
   }
 
@@ -217,7 +206,12 @@ export class RouteInterceptor {
    */
   public respondWith(options: FulfillOptions): ExecutableRouteInterceptor {
     return new ExecutableRouteInterceptor((action) =>
-      withFulfilledRoute(this.page, this.filter, options, action),
+      withInterceptedRoute(
+        this.page,
+        this.filter,
+        (route) => route.fulfill(options),
+        action,
+      ),
     );
   }
 
@@ -243,7 +237,12 @@ export class RouteInterceptor {
    */
   public modifyResponse(modifier: ResponseHandler): ExecutableRouteInterceptor {
     return new ExecutableRouteInterceptor((action) =>
-      withModifiedResponse(this.page, this.filter, modifier, action),
+      withInterceptedRoute(
+        this.page,
+        this.filter,
+        async (route) => route.fulfill(await modifier(await route.fetch())),
+        action,
+      ),
     );
   }
 
@@ -298,6 +297,11 @@ export class ExecutableRouteInterceptor {
 
   /**
    * Run the given callback and intercept the stubbed route.
+   *
+   * After the callback has returned, waits until the interception has handled
+   * a matching request, so requests triggered asynchronously by the callback
+   * are still intercepted. Rejects if no matching request arrives within the
+   * `expect` timeout.
    *
    * The route interceptor is automatically removed when this method returns.
    *

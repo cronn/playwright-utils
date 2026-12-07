@@ -84,6 +84,7 @@ const customTest = test.extend<{ intercept: CustomRouteInterceptorFixture }>({
 const testPage = `
 <div role="progressbar" hidden id="loading-indicator">Loading...</div>
 <button id="test-button">Fetch user</button>
+<button id="delayed-test-button">Delayed fetch</button>
 <section aria-labelledby="api-response-title">
   <h2 id="api-response-title">Api Response</h2>
   <label>Count: <input id="api-response-count" readonly value="0" /></label>
@@ -97,7 +98,7 @@ const testPage = `
 </div>
 
 <script defer>
-    document.getElementById("test-button").addEventListener("click", async () => {
+    async function fetchUser() {
       const loadingIndicator = document.getElementById("loading-indicator");
       loadingIndicator.hidden = false;
       try {
@@ -113,7 +114,9 @@ const testPage = `
         responseCountElement.value =  String(Number(responseCountElement.value) + 1);
         loadingIndicator.hidden = true;
       }
-    })
+    }
+    document.getElementById("test-button").addEventListener("click", fetchUser);
+    document.getElementById("delayed-test-button").addEventListener("click", () => setTimeout(fetchUser, 500));
 </script>`;
 
 async function openTestPage(page: Page): Promise<void> {
@@ -337,5 +340,53 @@ customTest(
         await expect(count).toHaveValue("1");
         await expect(responseStatus).toHaveText("500");
       });
+  },
+);
+
+customTest(
+  "During waits for intercepted requests",
+  async ({ page, intercept }) => {
+    const delayedFetchButton = page.getByRole("button", {
+      name: "Delayed fetch",
+    });
+    const count = page.getByRole("textbox", { name: "Count" });
+    const responseStatus = page.locator("#api-response-status");
+
+    await test.step("Open page", async () => {
+      await page.goto(serverURL);
+      await openTestPage(page);
+      await expect(count).toHaveValue("0");
+    });
+
+    await test.step("Request triggered after the action is intercepted", async () => {
+      await intercept
+        .onGetUser()
+        .respondWith({ status: 500, json: {} })
+        .during(() => delayedFetchButton.click());
+
+      await expect(count).toHaveValue("1");
+      await expect(responseStatus).toHaveText("500");
+    });
+
+    await test.step("Waits for suspended requests", async () => {
+      await intercept
+        .onGetUser()
+        .suspend()
+        .during(() => delayedFetchButton.click());
+
+      await expect(count).toHaveValue("2");
+      await expect(responseStatus).toHaveText("200");
+    });
+
+    await test.step("Rejects if no request is intercepted", async () => {
+      const during = intercept
+        .onGetUser()
+        .abort()
+        .during(() => Promise.resolve());
+
+      await expect(during).rejects.toThrow(
+        "Expected the action to trigger a request matching the interceptor",
+      );
+    });
   },
 );

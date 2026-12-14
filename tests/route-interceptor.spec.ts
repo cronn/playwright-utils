@@ -1,4 +1,4 @@
-import { semanticSnapshot } from "@cronn/element-snapshot";
+import { semanticSnapshot } from "@cronn/playwright-semantic-snapshots";
 import { type Page, test } from "@playwright/test";
 import http, { type Server, type ServerResponse } from "node:http";
 
